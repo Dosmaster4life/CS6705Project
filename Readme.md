@@ -13,7 +13,9 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 
 ## Nov 22 - Report 1
 
-- [x] Set up initial README and folder structure for Github - Jeffery Hatch
+- [x] Set up initial README and folder structure - Jeffery Hatch
+- [x] Add stock download script and stocks.txt - Jeffery Hatch
+- [x] Add initial requirements.txt and .gitignore - Jeffery Hatch
 - [ ] Set up AWS infrastructure
 - [ ] Download historical stock data
 - [ ] Upload CSV files to S3
@@ -37,9 +39,21 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 
 ## Files
 
-- `ingestion/download_data.py`: Download stock data and upload CSV files to S3.
-- `etl/process_data.py`: Clean data and save it as Parquet.
-- `models/model_testing.ipynb`: Train models and compare results against a no-change baseline.
-- `dashboard/app.py`: Streamlit dashboard.
+- `ingestion/download_data.py`: Download daily stock data and save CSV files locally.
+- `stocks.txt`: Stock symbols to download.
+- `etl/process_data.py`: Planned script to clean data and save it as Parquet.
+- `models/model_testing.ipynb`: Planned notebook to train and compare models.
+- `dashboard/app.py`: Planned Streamlit dashboard.
 - `requirements.txt`: Python dependencies.
 - `.gitignore`: Exclude credentials, local data, and generated files.
+## Download Stock Data
+
+Add the stocks you want to `stocks.txt`, one symbol per line.
+
+Run from the project folder:
+
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python ingestion/download_data.py
+
+CSV files are saved in `data/raw/`.
