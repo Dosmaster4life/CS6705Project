@@ -18,9 +18,16 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Add initial requirements.txt and .gitignore - Jeffery Hatch
 - [x] Add local CSV cleaning and Parquet conversion script - Jeffery Hatch
 - [x] Download 10 years of daily data for 10 stocks/ETFs (25,140 rows) - Jeffery Hatch
+- [x] Create VPC, Internet Gateway, public subnet, and route table - Fred Walter
+- [x] Create initial security group - Fred Walter
+- [x] Create initial S3 bucket - Fred Walter
+- [x] Launch m5.large EC2 with Amazon Linux 2023 and encrypted storage - Jeffery Hatch
+- [x] Configure IP-restricted SSH access and test connection from Mac - Jeffery Hatch
+- [x] Add security group rule for EC2 Instance Connect browser access - Jeffery Hatch
+- [x] Write connection instructions for the team - Jeffery Hatch
 - [ ] Create raw and processed S3 buckets
 - [ ] Test the local Parquet conversion
-- [ ] Set up AWS infrastructure
+- [ ] Configure EC2 IAM permissions for S3 access
 - [ ] Upload CSV files to S3
 - [ ] Start Glue ETL job
 - [ ] Submit report 1
