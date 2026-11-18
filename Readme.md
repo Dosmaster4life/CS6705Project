@@ -71,33 +71,69 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - `ingestion/download_data.py`: Download daily stock data and save CSV files locally.
 - `stocks.txt`: Stock symbols to download.
 - `etl/process_data.py`: Local CSV cleaning and Parquet conversion for testing before implementing the Glue job.
-- `models/model_testing.ipynb`: Planned notebook to train and compare models.
+- `models/model_testing.ipynb`: Trains and compares a baseline, Ridge, Random Forest, and GRU, logging accuracy plus training time and memory.
 - `dashboard/app.py`: Planned Streamlit dashboard.
-- `requirements.txt`: Python dependencies.
+- `pyproject.toml`: Project dependencies.
+- `uv.lock`: Exact locked versions of every dependency, so everyone gets the same environment. Commit it; don't edit it by hand.
+- `.python-version`: Pins Python 3.13 for uv.
 - `.gitignore`: Exclude credentials, local data, and generated files.
 
-## Setup (Mac/Linux)
+## Setup
 
-Install Python 3.13, then run from the project folder:
+This project uses [uv](https://docs.astral.sh/uv/) and Python 3.13 (pinned in `.python-version`). uv downloads the right Python for you, so you don't need to install it separately.
 
-    python3.13 -m venv .venv
+Install uv (once):
+
+    # Mac/Linux
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+    # Windows (PowerShell)
+    powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+Then, from the project folder:
+
+    uv sync
+
+This downloads Python 3.13 if needed, creates `.venv/`, and installs the exact versions in `uv.lock`. Run it again after pulling changes to `pyproject.toml` or `uv.lock`.
+
+Run any script through uv, with no activation needed:
+
+    uv run python etl/process_data.py
+
+Or activate the environment and use `python` directly:
+
+    # Mac/Linux
     source .venv/bin/activate
-    python -m pip install -r requirements.txt
 
-When opening a new terminal:
+    # Windows (PowerShell)
+    .venv\Scripts\Activate.ps1
 
-    source .venv/bin/activate
+On Linux (including EC2), `uv sync` automatically installs the smaller CPU-only build of PyTorch. Windows and Mac use the standard builds.
+
+### Adding or updating a dependency
+
+    uv add <package>
+
+This updates both `pyproject.toml` and `uv.lock`. Commit both files.
 
 ## Download Data
 
 Put stock symbols in `stocks.txt`, one per line.
 
-    python ingestion/download_data.py
+    uv run python ingestion/download_data.py
 
 Saves CSVs to `data/raw/`. Existing files for those stocks are replaced.
 
 ## Convert to Parquet
 
-    python etl/process_data.py
+    uv run python etl/process_data.py
 
 Reads the CSVs in `data/raw/`, cleans them, and saves `data/processed/stock_prices.parquet`.
+
+## Model Comparison
+
+Run the download and Parquet steps above first, then open `models/model_testing.ipynb` and run all cells. In VS Code, choose the `.venv` interpreter as the notebook kernel.
+
+It builds features from past prices and volume, predicts the next trading day's % change, splits by date (70/15/15), and compares four models against each other on MAE, RMSE, and directional accuracy. It also records training time and peak memory for each model, so the results show what extra compute buys.
+
+Outputs go to `data/model_output/`. To compare hardware, re-run the notebook on EC2 with `RUN_LABEL` changed (for example `"ec2-m5large"`) so the results files don't overwrite each other.

@@ -1,0 +1,30 @@
+[project]
+name = "cs6705-project"
+version = "0.1.0"
+description = "Stock data pipeline: ingestion, ETL, model comparison, and dashboard (CS 6705)"
+readme = "Readme.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "yfinance>=1.8.0",
+    "pandas>=3.1.1",
+    "pyarrow>=26.0.1",
+    "scikit-learn>=1.9.1",
+    "joblib>=1.6.0",
+    "psutil>=7.2.2",
+    "torch>=2.15.0",
+    "ipykernel>=7.4.0",
+]
+
+[tool.uv]
+# This is a set of scripts, not an installable package.
+package = false
+
+# Linux (including EC2) gets the CPU-only torch build, which is far smaller than the default CUDA build.
+# Windows and Mac use the normal PyPI wheels, which are already CPU/MPS builds.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
