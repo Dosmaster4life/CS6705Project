@@ -1,0 +1,4 @@
+run,model,train_sec,train_peak_mb,predict_sec,usd_per_run
+local,GRU,12.13105,58.44091,0.06309,0.0
+local,Random Forest,8.21295,19.6567,0.10802,0.0
+local,Ridge,0.01149,0.4735,0.00054,0.0
