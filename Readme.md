@@ -15,7 +15,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 
 - [x] Set up initial README and folder structure - Jeffery Hatch
 - [x] Add stock download script and stocks.txt - Jeffery Hatch
-- [x] Add initial requirements.txt and .gitignore - Jeffery Hatch
+- [x] Add initial requirements.txt and .gitignore - Jeffery Hatch (dependencies now live in pyproject.toml and uv.lock)
 - [x] Add local CSV cleaning and Parquet conversion script - Jeffery Hatch
 - [x] Download 10 years of daily data for 10 stocks/ETFs (25,140 rows) - Jeffery Hatch
 - [x] Create VPC, Internet Gateway, public subnet, and route table - Fred Walter
@@ -25,26 +25,31 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Configure IP-restricted SSH access and test connection from Mac - Jeffery Hatch
 - [x] Add security group rule for EC2 Instance Connect browser access - Jeffery Hatch
 - [x] Write connection instructions for the team - Jeffery Hatch
-- [ ] Create raw and processed S3 buckets
-- [ ] Test the local Parquet conversion
-- [ ] Configure EC2 IAM permissions for S3 access
-- [ ] Upload CSV files to S3
-- [ ] Start Glue ETL job
+- [x] Create raw and processed S3 buckets - Skyler Turner
+- [x] Test the local Parquet conversion - Skyler Turner
+- [x] Configure EC2 IAM permissions for S3 access (attached EMR_EC2_DefaultRole to the instance) - Skyler Turner
+- [x] Upload CSV files to S3 - Skyler Turner
+- [x] Create Glue IAM role and start the Glue ETL job - Skyler Turner
+- [x] Migrate to uv with a lockfile and pinned Python 3.13 - Skyler Turner
 - [ ] Submit report 1
 
 ## Nov 29 - Report 2
 
-- [ ] Finish Glue ETL and save Parquet files to processed S3 bucket
+- [x] Finish Glue ETL and save Parquet files to processed S3 bucket - Skyler Turner
 - [ ] Run Glue Crawler and check tables in the Data Catalog
 - [ ] Query the processed data with Athena
-- [ ] Create model features from historical prices and volume
-- [ ] Calculate the next trading day's percentage change for the prediction target
-- [ ] Split data by date into training, validation, and test sets
-- [ ] Train Linear Regression model(s)
-- [ ] Train Random Forest model(s)
-- [ ] Choose model settings using the validation data
-- [ ] Compare both models against predicting no change, using MAE and RMSE on the test set
-- [ ] Save models and predictions
+- [x] Create model features from historical prices and volume (local notebook) - Skyler Turner
+- [x] Calculate the next trading day's percentage change for the prediction target (local notebook) - Skyler Turner
+- [x] Split data by date into training, validation, and test sets (local notebook) - Skyler Turner
+- [x] Train Linear Regression model(s) (Ridge, local notebook) - Skyler Turner
+- [x] Train Random Forest model(s) (local notebook) - Skyler Turner
+- [x] Choose model settings using the validation data (local notebook) - Skyler Turner
+- [x] Compare both models against predicting no change, using MAE and RMSE on the test set (local notebook) - Skyler Turner
+- [x] Save models and predictions (saved locally, not in S3 yet) - Skyler Turner
+- [x] Test more targets (5- and 20-day returns, absolute return, 5-day volatility) and keep a record of every run - Skyler Turner
+- [x] Add a GRU model and track training time, memory, and cost for every model - Skyler Turner
+- [ ] Run the model cost test on EC2 and compare it with the local run
+- [ ] Choose the model and target for the full pipeline
 - [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual changes, and model results
 - [ ] Deploy the dashboard on EC2
 - [ ] Add daily stock data updates
@@ -55,10 +60,9 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 ## Optional Stretch goals if we have time
 
 - [ ] Compare different training windows
-- [ ] Try another model
+- [x] Try another model (GRU) - Skyler Turner
 - [ ] Simulate trades with the same starting budget for each model
 - [ ] Compare simulated trading results against buying and holding
-- [ ] Stretch goal: start the Glue ETL job
 
 ## Dec 3 - Presentation
 
@@ -134,6 +138,18 @@ Saves CSVs to `data/raw/`. Existing files for those stocks are replaced.
 
 Reads the CSVs in `data/raw/`, cleans them, and saves `data/processed/stock_prices.parquet`.
 
+## Glue ETL Job
+
+`etl/glue_job.py` is the Spark version of `etl/process_data.py`. It reads the CSVs from `s3://cs6705-stocks-873-raw/prices/`, applies the same cleaning rules, and writes one Parquet file to `s3://cs6705-stocks-873-processed/stock_prices/`. Its output matches the local Parquet file exactly (25,120 rows).
+
+Glue console setup:
+
+- Job name `cs6705-stock-etl`, type Spark, Python 3, worker type G.1X, 2 workers, 10 minute timeout, no retries, job bookmark disabled.
+- IAM role `cs6705-glue-role`, created in IAM with the `AWSGlueServiceRole` and `AmazonS3FullAccess` policies. The lab has no pre-made Glue role, so we created one. `AmazonS3FullAccess` is broader than needed; a production setup would limit it to the two buckets.
+- The instance profile attached to the EC2 instance is `EMR_EC2_DefaultRole`, the only one the lab provides. It gives the instance read and write access to the S3 buckets.
+
+To change the job, edit `etl/glue_job.py`, paste the new version into the job's Script tab, save, and run. Re-running replaces the old output.
+
 ## Model Comparison
 
 `models/model_testing.ipynb` trains and compares a baseline, Ridge, Random Forest, and a GRU on the same features and the same date split (70/15/15, with a gap at each boundary so multi-day targets can't leak across it). It records MAE, RMSE, out-of-sample R², training time, and peak memory for every model, so the results show both accuracy and what the extra compute costs.
@@ -172,27 +188,36 @@ Findings from the local run (test set, compared with the best baseline chosen on
 Re-running the same experiments on an EC2 instance shows what each model costs on cloud hardware. Accuracy should be identical to the local run when the data is identical (the results files include a data fingerprint, and `compare_runs.py` warns if it differs). Training time and memory will differ.
 
 1. Commit and push your changes first, so the scripts exist on the instance.
-2. On the instance, get the project (the repo is private, so use a personal access token or copy the folder with `scp`):
+2. On the instance (open it with EC2 Instance Connect), get the project. The repo is private, so `git clone` asks for your GitHub username and a personal access token (create a short-lived, read-only one and don't save it on the instance):
 
        sudo dnf install -y git
        git clone https://github.com/Dosmaster4life/CS6705Project.git
-       mkdir -p CS6705Project/data/processed
+       cd CS6705Project
 
-3. From your laptop, copy the exact same data file that the local run used, rather than re-downloading it, since Yahoo data changes daily:
+3. Still on the instance, copy the data produced by the Glue job from the processed bucket. This also checks that the Glue output works as the model input:
 
-       scp -i <key.pem> data/processed/stock_prices.parquet ec2-user@<instance-public-ip>:CS6705Project/data/processed/
+       mkdir -p data/processed
+       aws s3 cp s3://cs6705-stocks-873-processed/stock_prices/ /tmp/stock_prices/ --recursive --exclude "_SUCCESS"
+       cp /tmp/stock_prices/part-*.parquet data/processed/stock_prices.parquet
+
+   The results include a data fingerprint, and the comparison script warns if it differs from the local run.
 
 4. On the instance, run the test. It installs uv and the locked dependencies, then runs every experiment and prints the comparison. The label records which machine it was; change it for other instance types:
 
-       cd CS6705Project
        bash scripts/ec2_cost_test.sh ec2-m5large
 
    Use `--targets return_1d vol_5d` after the label for a shorter run. Set `HOURLY_PRICE=<usd>` to use a different instance's price for the cost estimate (the default 0.096 is m5.large on-demand in us-east-1; check current pricing).
 
-5. Copy the results back to your laptop and compare:
+5. Send the results back through S3. On the instance, zip the EC2 results and upload the zip:
 
-       scp -i <key.pem> ec2-user@<instance-public-ip>:CS6705Project/models/results/results_*_ec2-m5large.csv models/results/
-       scp -i <key.pem> -r ec2-user@<instance-public-ip>:CS6705Project/models/experiments/ec2-m5large models/experiments/
+       sudo dnf install -y zip
+       cd models
+       zip -r ec2-results.zip results/*_ec2-m5large.csv experiments/ec2-m5large
+       aws s3 cp ec2-results.zip s3://cs6705-stocks-873-processed/model-test/ec2-results.zip
+       cd ..
+
+   Then on your laptop, download `model-test/ec2-results.zip` from the processed bucket in the S3 console, unzip it into the project's `models/` folder, and compare:
+
        uv run python models/compare_runs.py --price local=0 ec2-m5large=0.096
 
 6. Stop the instance when you're done.
