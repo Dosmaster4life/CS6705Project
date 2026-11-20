@@ -39,7 +39,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [ ] Run Glue Crawler and check tables in the Data Catalog
 - [ ] Query the processed data with Athena
 - [x] Create model features from historical prices and volume (local notebook) - Skyler Turner
-- [x] Calculate the next trading day's percentage change for the prediction target (local notebook) - Skyler Turner
+- [x] Calculate the next trading day's percentage change for the prediction target (local notebook; the final target is 5-day volatility, see Model Decision) - Skyler Turner
 - [x] Split data by date into training, validation, and test sets (local notebook) - Skyler Turner
 - [x] Train Linear Regression model(s) (Ridge, local notebook) - Skyler Turner
 - [x] Train Random Forest model(s) (local notebook) - Skyler Turner
@@ -49,8 +49,9 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Test more targets (5- and 20-day returns, absolute return, 5-day volatility) and keep a record of every run - Skyler Turner
 - [x] Add a GRU model and track training time, memory, and cost for every model - Skyler Turner
 - [x] Run the model cost test on EC2 and compare it with the local run - Skyler Turner
-- [ ] Choose the model and target for the full pipeline
-- [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual changes, and model results
+- [x] Choose the model and target for the full pipeline: 5-day volatility (`vol_5d`) with the GRU, see Model Decision - Skyler Turner
+- [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
+- [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual 5-day volatility, and model results
 - [ ] Deploy the dashboard on EC2
 - [ ] Add daily stock data updates
 - [ ] Schedule the daily pipeline
@@ -69,6 +70,26 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [ ] Finish slides
 - [ ] Record presentation
 - [ ] Update README with team contributions
+
+## Model Decision
+
+**The full pipeline will predict 5-day realized volatility (`vol_5d`) with the GRU.**
+
+- **Target:** the standard deviation of daily returns over the next 5 trading days, for each of the 10 symbols.
+- **Model:** a small GRU (one layer, 32 hidden units) over the last 20 trading days of features (lagged returns, rolling mean and volatility, volume ratio, high-low range), trained with early stopping on validation loss. The training code is in `models/model_testing.ipynb` (`TARGET_MODE = "vol_5d"`).
+
+Why:
+
+- **Direction is not predictable, volatility is.** On daily and multi-day returns, every model was within about 1% of the baseline (R² near 0). On `vol_5d`, every model beat the baseline clearly.
+- **The GRU was the most accurate on `vol_5d`.** Test MAE was 0.00876, 24% below the best baseline (0.01152, the train mean), with R² 0.357. Ridge was 20.3% below the baseline and Random Forest 20.5% below, so the GRU is about 4.5% better than Ridge.
+- **It is cheap to run.** On an m5.large it trains in about 5 seconds (about $0.0001 per run) and predicts in about 0.06 seconds. See the cost test results below.
+
+Caveats:
+
+- The proposal described predicting the next trading day's % change. Predicting volatility is a change of scope, so the team should confirm it with the instructor.
+- The GRU's lead over Ridge comes from one test window and one random seed, so it is suggestive, not conclusive. Ridge is the simple fallback and is only slightly less accurate.
+- The model is pooled across all 10 symbols, so its error is dominated by the most volatile stocks (for example TSLA and NVDA).
+- Volatility forecasts do not give a direction, so the optional trading simulation would not use this model.
 
 ## Files
 
