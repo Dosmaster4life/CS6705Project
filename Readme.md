@@ -48,7 +48,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Save models and predictions (saved locally, not in S3 yet) - Skyler Turner
 - [x] Test more targets (5- and 20-day returns, absolute return, 5-day volatility) and keep a record of every run - Skyler Turner
 - [x] Add a GRU model and track training time, memory, and cost for every model - Skyler Turner
-- [ ] Run the model cost test on EC2 and compare it with the local run
+- [x] Run the model cost test on EC2 and compare it with the local run - Skyler Turner
 - [ ] Choose the model and target for the full pipeline
 - [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual changes, and model results
 - [ ] Deploy the dashboard on EC2
@@ -187,12 +187,16 @@ Findings from the local run (test set, compared with the best baseline chosen on
 
 Re-running the same experiments on an EC2 instance shows what each model costs on cloud hardware. Accuracy should be identical to the local run when the data is identical (the results files include a data fingerprint, and `compare_runs.py` warns if it differs). Training time and memory will differ.
 
-1. Commit and push your changes first, so the scripts exist on the instance.
-2. On the instance (open it with EC2 Instance Connect), get the project. The repo is private, so `git clone` asks for your GitHub username and a personal access token (create a short-lived, read-only one and don't save it on the instance):
+1. Commit your changes first, so the scripts are in the zip.
+2. Get the code onto the instance through S3, so no GitHub token is needed. On your laptop, from the project folder (PowerShell), zip the committed code, then upload `cs6705-repo.zip` to the processed bucket under `model-test/` using the S3 console:
 
-       sudo dnf install -y git
-       git clone https://github.com/Dosmaster4life/CS6705Project.git
-       cd CS6705Project
+       git archive --format=zip --output="$env:TEMP\cs6705-repo.zip" HEAD
+
+   Then on the instance (open it with EC2 Instance Connect):
+
+       aws s3 cp s3://cs6705-stocks-873-processed/model-test/cs6705-repo.zip .
+       sudo dnf install -y unzip
+       mkdir CS6705Project && cd CS6705Project && unzip ../cs6705-repo.zip
 
 3. Still on the instance, copy the data produced by the Glue job from the processed bucket. This also checks that the Glue output works as the model input:
 
@@ -223,3 +227,32 @@ Re-running the same experiments on an EC2 instance shows what each model costs o
 6. Stop the instance when you're done.
 
 Timing varies from run to run (the same GRU training took 10 to 14 seconds locally), so treat differences under about 30% as noise, or repeat the run a few times.
+
+### Cost test results (EC2 m5.large vs. local)
+
+All five targets were run on an m5.large (2 vCPU, 8 GB, Amazon Linux 2023) and on the local machine (16 cores, 51 GB RAM, no GPU). Both used the same Glue-produced data (identical data fingerprint). Test accuracy is identical on both machines, so only cost differs. Dollar cost is training time at $0.096 per hour (m5.large on-demand, us-east-1), and excludes start-up and idle time.
+
+Average over the five targets:
+
+| Model | Local training time | EC2 training time | EC2 cost per run | EC2 cost for all 5 targets |
+|---|---|---|---|---|
+| Ridge | 0.01 s | 0.01 s | about $0 | about $0 |
+| Random Forest | 8.2 s | 60.5 s | $0.0016 | $0.0081 |
+| GRU | 12.1 s | 7.9 s | $0.0002 | $0.0011 |
+
+- **Random Forest scales with cores.** It was 7.4x slower on 2 vCPUs than on 16 cores, close to the 8x difference in core count, because its trees are built in parallel. A larger instance should speed it up roughly in proportion (not tested).
+- **The GRU was faster on EC2**, even though both machines trained for exactly the same number of epochs, so it is faster per epoch. A likely cause is thread overhead on the 16-core machine for such a small model, but we did not confirm this.
+- **Which model is "expensive" depends on the hardware.** Locally the GRU is the slowest model. On the 2-vCPU instance, Random Forest is by far the slowest.
+- **Memory is not the constraint.** Every model peaks under about 80 MB. Peak memory is measured as growth in the process's memory, so small differences between machines are not meaningful.
+- **Timing is noisy.** Random Forest on EC2 was steady (56 to 65 s), but GRU time varied from 4 to 12 s across targets because early stopping ran 9 to 19 epochs.
+
+What this means for choosing a model:
+
+- **Random Forest is the weakest choice.** It was never more accurate than Ridge, and it costs thousands of times more training time on EC2.
+- **For return targets**, all models tie with the baseline, so the cheapest (Ridge) is enough.
+- **For `vol_5d`**, the GRU was the most accurate (MAE 0.00876 vs. 0.00917 and 0.00919 for Random Forest and Ridge, about 4.5% better) and still costs about $0.0001 per run on EC2. This comes from one test window and one random seed, so it is suggestive, not conclusive.
+- **At this scale, compute cost is not the deciding factor**: retraining every model daily would cost well under a dollar a month. The choice rests on accuracy and simplicity.
+
+The raw results are in `models/results/` and the executed notebooks are in `models/experiments/ec2-m5large/`. To reproduce the comparison table:
+
+    uv run python models/compare_runs.py --price local=0 ec2-m5large=0.096
