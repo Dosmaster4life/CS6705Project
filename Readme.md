@@ -15,17 +15,17 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 ## Nov 22 - Report 1
 
 - [x] Set up initial README and folder structure - Jeffery Hatch
-- [x] Add stock download script and stocks.txt - Jeffery Hatch
-- [x] Add initial requirements.txt and .gitignore - Jeffery Hatch (dependencies now live in pyproject.toml and uv.lock)
-- [x] Add local CSV cleaning and Parquet conversion script - Jeffery Hatch
-- [x] Download 10 years of daily data for 10 stocks/ETFs (25,140 rows) - Jeffery Hatch
+- [x] Added stock download script and stocks.txt - Jeffery Hatch
+- [x] Added initial requirements.txt and .gitignore - Jeffery Hatch (dependencies now live in pyproject.toml and uv.lock)
+- [x] Added local CSV cleaning and Parquet conversion scripts - Jeffery Hatch
+- [x] Downloaded 10 years of daily data for 10 stocks/ETFs (25,140 rows) with the scripts - Jeffery Hatch
 - [x] Create VPC, Internet Gateway, public subnet, and route table - Fred Walter
 - [x] Create initial security group - Fred Walter
 - [x] Create initial S3 bucket - Fred Walter
-- [x] Launch m5.large EC2 with Amazon Linux 2023 and encrypted storage - Jeffery Hatch
-- [x] Configure IP-restricted SSH access and test connection from Mac - Jeffery Hatch
-- [x] Add security group rule for EC2 Instance Connect browser access - Jeffery Hatch
-- [x] Write connection instructions for the team - Jeffery Hatch
+- [x] Launched/setup m5.large EC2 with Amazon Linux 2023 and encrypted storage - Jeffery Hatch
+- [x] Configured IP-restricted SSH access and tested connection from my Mac - Jeffery Hatch
+- [x] Added security group rule for EC2 Instance Connect browser access so that its easier to remote in from any location - Jeffery Hatch
+- [x] Wrote SSH connection instructions for the team - Jeffery Hatch
 - [x] Create raw and processed S3 buckets - Skyler Turner
 - [x] Test the local Parquet conversion - Skyler Turner
 - [x] Configure EC2 IAM permissions for S3 access (attached EMR_EC2_DefaultRole to the instance) - Skyler Turner
@@ -37,8 +37,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 ## Nov 29 - Report 2
 
 - [x] Finish Glue ETL and save Parquet files to processed S3 bucket - Skyler Turner
-- [ ] Run Glue Crawler and check tables in the Data Catalog
-- [ ] Query the processed data with Athena
+- [x] Query the processed data with Athena - Jeffery Hatch
 - [x] Create model features from historical prices and volume (local notebook) - Skyler Turner
 - [x] Calculate the next trading day's percentage change for the prediction target (local notebook; the final target is 5-day volatility, see Model Decision) - Skyler Turner
 - [x] Split data by date into training, validation, and test sets (local notebook) - Skyler Turner
@@ -56,8 +55,11 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Build and test the local Streamlit dashboard - Jeffery Hatch
 - [x] Add boto3 and Streamlit dependencies - Jeffery Hatch
 - [x] Launch Streamlit on EC2 and verified browser access using saved price data and model outputs - Jeffery Hatch
+- [x] Run Glue Crawler and check tables in the Data Catalog - Jeffery Hatch
+- [x] Add Athena query permissions to the EC2 role - Jeffery Hatch
+- [x] Connect Streamlit to Athena and test historical prices - Jeffery Hatch
+- [x] Save an Athena query for stock prices over different time ranges - Fred Walter
 - [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
-- [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual 5-day volatility, and model results
 - [ ] Add daily stock data updates
 - [ ] Schedule the daily pipeline
 - [ ] Test the full pipeline
@@ -171,11 +173,9 @@ Reads the CSVs in `data/raw/`, cleans them, and saves `data/processed/stock_pric
 
 Local mode reads `data/processed/stock_prices.parquet`. Model predictions and results are loaded from `data/model_output/`.
 
-- [x] Run Streamlit on EC2 and test browser access - Jeffery Hatch
-
 ## Streamlit on EC2
 
-Uses saved Parquet data and model predictions currently. Athena still needs permissions and testing.
+Historical prices use local Parquet or Athena. Predictions and model results use saved files on EC2.
 
 From the project folder on my Mac I ran this command to zip the files needed:
 
@@ -204,6 +204,22 @@ Start the dashboard:
 Add Custom TCP port 8501 with source My IP to the instance's security group. Open `http://CURRENT_PUBLIC_IP:8501`.
 
 Keep the terminal open while using it I will need to think of a better approch to keep it open in the background. After restarting EC2, start Streamlit again and use the current public IP.
+
+## Athena
+
+Select Athena under Price data, then enter:
+
+- Database: `cs6705_stocks`
+- Table: `stock_prices`
+- Query results location: `s3://cs6705-stocks-873-processed/athena-results/`
+
+Click Refresh prices. Predictions and model results use saved files on EC2.
+
+Crawler: `cs6705-stock-crawler`, using `cs6705-glue-role` and the processed bucket's `stock_prices/` folder.
+
+EC2 role: `EMR_EC2_DefaultRole`, with inline policy `StockDashboardAthenaQueries` for the `primary` workgroup.
+
+The inline policy is saved in `infra/stock-dashboard-athena.json`. It is applied to `EMR_EC2_DefaultRole` as `StockDashboardAthenaQueries`.
 
 ## Glue ETL Job
 
