@@ -13,6 +13,8 @@ dependencies = [
     "psutil>=7.2.2",
     "torch>=2.15.0",
     "ipykernel>=7.4.0",
+    "boto3>=1.44.8",
+    "streamlit>=1.67.0",
 ]
 
 [tool.uv]

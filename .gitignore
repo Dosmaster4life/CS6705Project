@@ -3,3 +3,6 @@ data/
 __pycache__/
 .ipynb_checkpoints/
 .env
+*.pem
+*.key
+.streamlit/secrets.toml

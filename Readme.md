@@ -7,7 +7,8 @@ Applied Cloud Computing 6705 final project
 Code and scripts for collecting stock data, processing it in AWS, comparing models, and building a Streamlit dashboard.
 
 ## Nov 15 - Proposal
-- [X] Write Proposal -  Completed together by team
+
+- [X] Write Proposal - Completed together by team
 - [X] Submit proposal - Completed together by team
 - [ ] Get project and budget approved - Waiting on grading
 
@@ -50,6 +51,10 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Add a GRU model and track training time, memory, and cost for every model - Skyler Turner
 - [x] Run the model cost test on EC2 and compare it with the local run - Skyler Turner
 - [x] Choose the model and target for the full pipeline: 5-day volatility (`vol_5d`) with the GRU, see Model Decision - Skyler Turner
+- [x] Add GRU checkpoint, test prediction, per-stock metric, and latest forecast exports - Jeffery Hatch
+- [x] Run the volatility experiment and verify exported files - Jeffery Hatch
+- [x] Build and test the local Streamlit dashboard - Jeffery Hatch
+- [x] Add boto3 and Streamlit dependencies - Jeffery Hatch
 - [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
 - [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual 5-day volatility, and model results
 - [ ] Deploy the dashboard on EC2
@@ -80,14 +85,14 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 
 Why:
 
-- **Direction is not predictable, volatility is.** On daily and multi-day returns, every model was within about 1% of the baseline (R² near 0). On `vol_5d`, every model beat the baseline clearly.
+- The volatility models improved on their baselines more than the return models in these experiments. On daily and multi-day returns, every model was within about 1% of the baseline (R² near 0). On `vol_5d`, every model beat the baseline clearly.
 - **The GRU was the most accurate on `vol_5d`.** Test MAE was 0.00876, 24% below the best baseline (0.01152, the train mean), with R² 0.357. Ridge was 20.3% below the baseline and Random Forest 20.5% below, so the GRU is about 4.5% better than Ridge.
 - **It is cheap to run.** On an m5.large it trains in about 5 seconds (about $0.0001 per run) and predicts in about 0.06 seconds. See the cost test results below.
 
 Caveats:
 
-- The proposal described predicting the next trading day's % change. Predicting volatility is a change of scope, so the team should confirm it with the instructor.
-- The GRU's lead over Ridge comes from one test window and one random seed, so it is suggestive, not conclusive. Ridge is the simple fallback and is only slightly less accurate.
+- The proposal used next-day returns; the dashboard now uses 5-day volatility.
+- These results cover one test window and one random seed. Ridge is the simple fallback and is only slightly less accurate.
 - The model is pooled across all 10 symbols, so its error is dominated by the most volatile stocks (for example TSLA and NVDA).
 - Volatility forecasts do not give a direction, so the optional trading simulation would not use this model.
 
@@ -101,7 +106,8 @@ Caveats:
 - `models/compare_runs.py`: Compares accuracy, cost, and estimated dollars across runs on different hardware.
 - `models/experiments/`, `models/results/`: The record of tests run so far.
 - `scripts/ec2_cost_test.sh`: One-command cost test for an EC2 instance.
-- `dashboard/app.py`: Planned Streamlit dashboard.
+- `dashboard/app.py`: Streamlit dashboard for prices, predictions, forecasts, and model results.
+- `dashboard/data_sources.py`: Load and validate price data from local Parquet or Athena.
 - `pyproject.toml`: Project dependencies.
 - `uv.lock`: Exact locked versions of every dependency, so everyone gets the same environment. Commit it; don't edit it by hand.
 - `.python-version`: Pins Python 3.13 for uv.
@@ -159,6 +165,12 @@ Saves CSVs to `data/raw/`. Existing files for those stocks are replaced.
 
 Reads the CSVs in `data/raw/`, cleans them, and saves `data/processed/stock_prices.parquet`.
 
+## Run the Dashboard
+
+    uv run streamlit run dashboard/app.py
+
+Local mode reads `data/processed/stock_prices.parquet`. Model predictions and results are loaded from `data/model_output/`.
+
 ## Glue ETL Job
 
 `etl/glue_job.py` is the Spark version of `etl/process_data.py`. It reads the CSVs from `s3://cs6705-stocks-873-raw/prices/`, applies the same cleaning rules, and writes one Parquet file to `s3://cs6705-stocks-873-processed/stock_prices/`. Its output matches the local Parquet file exactly (25,120 rows).
@@ -200,7 +212,7 @@ To re-run all of them (about 5 minutes locally), or just some:
 
 Findings from the local run (test set, compared with the best baseline chosen on validation):
 
-- Daily and multi-day returns are not predictable: every model is within about 1% of the baseline, and R² is roughly 0.
+- Daily and multi-day return models showed little improvement over the baselines in these experiments: every model was within about 1% of the baseline, and R² was roughly 0.
 - Volatility is: on `vol_5d`, MAE is about 20% below baseline for Ridge and Random Forest and about 24% below for the GRU (R² 0.31 to 0.36). On `absret_1d` the improvement is about 8%.
 - The GRU costs far more than Ridge (about 12 s and 58 MB vs. about 0.01 s and 0.5 MB locally) for a small accuracy gain on volatility.
 
@@ -269,9 +281,9 @@ Average over the five targets:
 
 What this means for choosing a model:
 
-- **Random Forest is the weakest choice.** It was never more accurate than Ridge, and it costs thousands of times more training time on EC2.
-- **For return targets**, all models tie with the baseline, so the cheapest (Ridge) is enough.
-- **For `vol_5d`**, the GRU was the most accurate (MAE 0.00876 vs. 0.00917 and 0.00919 for Random Forest and Ridge, about 4.5% better) and still costs about $0.0001 per run on EC2. This comes from one test window and one random seed, so it is suggestive, not conclusive.
+- Random Forest trained slower than Ridge, but had slightly lower test MAE on volatility.
+- For return targets, the models performed similarly to the baseline. Ridge had the shortest training time.
+- **For `vol_5d`**, the GRU was the most accurate (MAE 0.00876 vs. 0.00917 and 0.00919 for Random Forest and Ridge, about 4.5% better) and still costs about $0.0001 per run on EC2. These results cover one test window and one random seed.
 - **At this scale, compute cost is not the deciding factor**: retraining every model daily would cost well under a dollar a month. The choice rests on accuracy and simplicity.
 
 The raw results are in `models/results/` and the executed notebooks are in `models/experiments/ec2-m5large/`. To reproduce the comparison table:
