@@ -55,9 +55,9 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Run the volatility experiment and verify exported files - Jeffery Hatch
 - [x] Build and test the local Streamlit dashboard - Jeffery Hatch
 - [x] Add boto3 and Streamlit dependencies - Jeffery Hatch
+- [x] Launch Streamlit on EC2 and verified browser access using saved price data and model outputs - Jeffery Hatch
 - [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
 - [ ] Connect Streamlit to Athena and show historical prices, predicted vs. actual 5-day volatility, and model results
-- [ ] Deploy the dashboard on EC2
 - [ ] Add daily stock data updates
 - [ ] Schedule the daily pipeline
 - [ ] Test the full pipeline
@@ -170,6 +170,40 @@ Reads the CSVs in `data/raw/`, cleans them, and saves `data/processed/stock_pric
     uv run streamlit run dashboard/app.py
 
 Local mode reads `data/processed/stock_prices.parquet`. Model predictions and results are loaded from `data/model_output/`.
+
+- [x] Run Streamlit on EC2 and test browser access - Jeffery Hatch
+
+## Streamlit on EC2
+
+Uses saved Parquet data and model predictions currently. Athena still needs permissions and testing.
+
+From the project folder on my Mac I ran this command to zip the files needed:
+
+    zip -r "$HOME/Downloads/cs6705-dashboard-test.zip" dashboard pyproject.toml uv.lock .python-version data/processed/stock_prices.parquet data/model_output -x "*/__pycache__/*"
+
+Upload the ZIP to `s3://cs6705-stocks-873-processed/dashboard-test/`.
+
+Start stock-pipeline and connect through EC2 Instance Connect. Run these on EC2:
+
+    sudo dnf install -y unzip
+    mkdir -p "$HOME/cs6705-dashboard-test"
+    cd "$HOME/cs6705-dashboard-test"
+    aws s3 cp s3://cs6705-stocks-873-processed/dashboard-test/cs6705-dashboard-test.zip /tmp/cs6705-dashboard-test.zip --region us-west-2
+    unzip -o /tmp/cs6705-dashboard-test.zip
+
+Installed uv(not needed unless we made a new instance that didn't have it installed):
+
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+Start the dashboard:
+
+    export PATH="$HOME/.local/bin:$PATH"
+    uv sync --locked
+    uv run streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+
+Add Custom TCP port 8501 with source My IP to the instance's security group. Open `http://CURRENT_PUBLIC_IP:8501`.
+
+Keep the terminal open while using it I will need to think of a better approch to keep it open in the background. After restarting EC2, start Streamlit again and use the current public IP.
 
 ## Glue ETL Job
 

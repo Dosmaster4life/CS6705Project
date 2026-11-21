@@ -18,7 +18,6 @@ st.title("Stock Data Pipeline")
 st.caption("CS 6705 | Jeffery Hatch, Skyler Turner, Fred Walter")
 
 source = st.sidebar.selectbox("Price data", ["Local Parquet", "Athena"])
-
 try:
     if source == "Local Parquet":
         prices = prepare_prices(pd.read_parquet(ROOT / "data/processed/stock_prices.parquet"))
@@ -26,10 +25,8 @@ try:
         database = st.sidebar.text_input("Database", "cs6705_stocks")
         table = st.sidebar.text_input("Table", "stock_prices")
         output = st.sidebar.text_input("Query results location", "s3://cs6705-stocks-873-processed/athena-results/")
-
         if st.sidebar.button("Refresh prices"):
             load_athena.clear()
-
         prices = load_athena(database, table, output)
 except Exception as error:
     st.error(f"Could not load prices: {error}")
@@ -38,7 +35,6 @@ except Exception as error:
 symbol = st.sidebar.selectbox("Stock", sorted(prices["symbol"].unique()))
 folder = ROOT / "data/model_output"
 files = sorted(folder.glob("predictions_test_vol_5d_*.parquet"), key=lambda path: path.stat().st_mtime, reverse=True)
-
 history, predictions, forecasts, results = st.tabs(["Prices", "Test predictions", "Latest forecasts", "Model results"])
 
 with history:
@@ -50,7 +46,6 @@ with history:
 if files:
     selected = st.sidebar.selectbox("Model run", files, format_func=lambda path: path.stem.removeprefix("predictions_test_"))
     tag = selected.stem.removeprefix("predictions_test_")
-
     try:
         frame = pd.read_parquet(selected)
         frame["date"] = pd.to_datetime(frame["date"])
@@ -61,23 +56,18 @@ if files:
             st.subheader(f"{symbol}: next 5-day volatility")
             chosen = st.multiselect("Models", models, default=["GRU"] if "GRU" in models else models[:1])
             st.line_chart(frame.set_index("date")[["target"] + chosen] * 100, y_label="Daily return volatility (%)")
-
             errors = frame[models].sub(frame["target"], axis=0)
             scores = pd.DataFrame({"MAE": errors.abs().mean() * 100, "RMSE": errors.pow(2).mean().pow(0.5) * 100})
-
             st.dataframe(scores.rename_axis("model").reset_index(), hide_index=True)
-            st.caption("Date is the forecast date, after market close. The target is the standard deviation of the next 5 trading-day returns, not a price-change forecast. Errors are in percentage points.")
+            st.caption("Dates are the forecast dates. MAE and RMSE are in percentage points.")
 
         with forecasts:
             path = folder / f"forecasts_latest_{tag}.parquet"
-
             if path.exists():
                 latest = pd.read_parquet(path).rename(columns={"date": "as_of", "GRU": "volatility_percent"})
                 latest["volatility_percent"] *= 100
-
                 st.dataframe(latest[["symbol", "as_of", "volatility_percent"]], hide_index=True)
-                st.caption("Forecasts use each stock's latest saved data date. Volatility is not annualized and does not predict direction.")
-
+                st.caption("Predicted daily volatility for the next 5 trading days, using each stock's latest saved data.")
                 if (latest["volatility_percent"] < 0).any():
                     st.warning("The model produced negative volatility. Review it before using these forecasts.")
             else:
@@ -85,14 +75,12 @@ if files:
 
         with results:
             path = folder / f"results_{tag}.csv"
-
             if path.exists():
                 scores = pd.read_csv(path)
                 st.dataframe(scores[["model", "val_MAE", "test_MAE", "test_RMSE", "train_sec"]], hide_index=True)
-                st.caption("MAE/RMSE here use decimal-return units. Results are exploratory; several targets were examined. Training time includes tuning where used.")
+                st.caption("MAE and RMSE are shown as decimals. Training time includes tuning.")
             else:
                 st.info("No results CSV found for this run.")
-
     except Exception as error:
         st.error(f"Could not load model results: {error}")
 else:
