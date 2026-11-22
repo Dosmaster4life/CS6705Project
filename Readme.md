@@ -60,8 +60,8 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Connect Streamlit to Athena and test historical prices - Jeffery Hatch
 - [x] Save an Athena query for stock prices over different time ranges - Fred Walter
 - [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
-- [ ] Add daily stock data updates
-- [ ] Schedule the daily pipeline
+- [x] Add daily stock data updates - Fred Walter -> setup lambda function to run Monday through Friday after the market close (if the cloud is running I guess.. )
+- [x] Schedule the daily pipeline - Fred Walter - set an EventBridge trigger
 - [ ] Test the full pipeline
 - [ ] Submit report 2
 
