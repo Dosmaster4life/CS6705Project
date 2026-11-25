@@ -1,5 +1,7 @@
+import json
 import os
 import time
+from datetime import datetime, timezone
 import boto3
 import yfinance as yf
 
@@ -70,6 +72,20 @@ def lambda_handler(event, context):
         except Exception as exc:
             print(f"{symbol}: failed - {exc}")
             failed[symbol] = str(exc)
+
+    if succeeded:
+        manifest = {
+            "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+            "succeeded": succeeded,
+            "failed": failed,
+        }
+        s3.put_object(
+            Bucket=bucket_name,
+            Key="triggers/success.json",
+            Body=json.dumps(manifest, indent=2).encode("utf-8"),
+            ContentType="application/json",
+        )
+        print(f"Uploaded sentinel file to s3://{bucket_name}/triggers/success.json")
 
     return {
         "statusCode": 200 if not failed else 207,
