@@ -60,7 +60,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Connect Streamlit to Athena and test historical prices - Jeffery Hatch
 - [x] Save an Athena query for stock prices over different time ranges - Fred Walter
 - [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
-- [x] Add daily stock data updates - Fred Walter -> setup lambda function to run Monday through Friday after the market close (if the cloud is running I guess.. )
+- [x] Add daily stock data updates - Fred Walter -> setup lambda function to run Monday through Friday after the market close
 - [x] Configure Streamlit to start automatically when EC2 boots - Jeffery Hatch
 - [x] Schedule the daily pipeline - Fred Walter - set an EventBridge trigger
 - [ ] Test the full pipeline
@@ -354,7 +354,7 @@ Average over the five targets:
 - **Random Forest scales with cores.** It was 7.4x slower on 2 vCPUs than on 16 cores, close to the 8x difference in core count, because its trees are built in parallel. A larger instance should speed it up roughly in proportion (not tested).
 - **The GRU was faster on EC2**, even though both machines trained for exactly the same number of epochs, so it is faster per epoch. A likely cause is thread overhead on the 16-core machine for such a small model, but we did not confirm this.
 - **Which model is "expensive" depends on the hardware.** Locally the GRU is the slowest model. On the 2-vCPU instance, Random Forest is by far the slowest.
-- **Memory is not the constraint.** Every model peaks under about 80 MB from what our tests showed for every modal. Peak memory is measured as growth in the process's memory, so small differences between machines are not meaningful.
+- **Memory is not the constraint.** Every model peaks under about 80 MB from what our tests showed for each modal. Peak memory is measured as growth in the process's memory, so small differences between machines are not meaningful.
 - **Timing is noisy.** Random Forest on EC2 was steady (56 to 65 s), but GRU time varied from 4 to 12 s across targets because early stopping ran 9 to 19 epochs.
 
 What this means for choosing a model:
