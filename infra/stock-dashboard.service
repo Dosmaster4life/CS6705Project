@@ -1,0 +1,15 @@
+[Unit]
+Description=Stock dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=ec2-user
+WorkingDirectory=/home/ec2-user/cs6705-dashboard-test
+Environment=AWS_DEFAULT_REGION=us-west-2
+ExecStart=/home/ec2-user/cs6705-dashboard-test/.venv/bin/python -m streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

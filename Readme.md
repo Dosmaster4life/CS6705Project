@@ -32,7 +32,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Upload CSV files to S3 - Skyler Turner
 - [x] Create Glue IAM role and start the Glue ETL job - Skyler Turner
 - [x] Migrate to uv with a lockfile and pinned Python 3.13 - Skyler Turner
-- [ ] Submit report 1
+- [x] Submit report 1
 
 ## Nov 29 - Report 2
 
@@ -61,6 +61,7 @@ Code and scripts for collecting stock data, processing it in AWS, comparing mode
 - [x] Save an Athena query for stock prices over different time ranges - Fred Walter
 - [ ] Train and save the final `vol_5d` GRU and its predictions for the dashboard
 - [x] Add daily stock data updates - Fred Walter -> setup lambda function to run Monday through Friday after the market close (if the cloud is running I guess.. )
+- [x] Configure Streamlit to start automatically when EC2 boots - Jeffery Hatch
 - [x] Schedule the daily pipeline - Fred Walter - set an EventBridge trigger
 - [ ] Test the full pipeline
 - [ ] Submit report 2
@@ -179,7 +180,7 @@ Historical prices use local Parquet or Athena. Predictions and model results use
 
 From the project folder on my Mac I ran this command to zip the files needed:
 
-    zip -r "$HOME/Downloads/cs6705-dashboard-test.zip" dashboard pyproject.toml uv.lock .python-version data/processed/stock_prices.parquet data/model_output -x "*/__pycache__/*"
+    zip -r "$HOME/Downloads/cs6705-dashboard-test.zip" dashboard infra pyproject.toml uv.lock .python-version data/processed/stock_prices.parquet data/model_output -x "*/__pycache__/*"
 
 Upload the ZIP to `s3://cs6705-stocks-873-processed/dashboard-test/`.
 
@@ -197,13 +198,40 @@ Installed uv(not needed unless we made a new instance that didn't have it instal
 
 Start the dashboard:
 
-    export PATH="$HOME/.local/bin:$PATH"
-    uv sync --locked
-    uv run streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+        export PATH="$HOME/.local/bin:$PATH"
+        uv sync --locked
 
 Add Custom TCP port 8501 with source My IP to the instance's security group. Open `http://CURRENT_PUBLIC_IP:8501`.
 
-Keep the terminal open while using it I will need to think of a better approch to keep it open in the background. After restarting EC2, start Streamlit again and use the current public IP.
+Follow the automatic startup instructions below. After restarting EC2, use its current public IP address.
+
+### Start the dashboard automatically
+
+The startup configuration is saved in `infra/stock-dashboard.service`.
+It uses `/home/ec2-user/cs6705-dashboard-test` as the project folder.
+
+With the dashboard dependencies installed, run these commands from the project root on EC2:
+
+```bash
+sudo cp infra/stock-dashboard.service /etc/systemd/system/stock-dashboard.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now stock-dashboard
+sudo systemctl status stock-dashboard --no-pager
+```
+
+The dashboard starts when EC2 boots and keeps running after the terminal closes. I did this to automate the startup since i had to keep running commands in the terminal every time I closed the terminal or restarted the EC2 instance. EC2 must still be running to access it.
+
+After updating the dashboard code:
+
+```bash
+sudo systemctl restart stock-dashboard
+```
+
+To check errors replace 40 with however many entries you want to check:
+
+```bash
+sudo journalctl -u stock-dashboard -n 40 --no-pager
+```
 
 ## Athena
 
@@ -326,7 +354,7 @@ Average over the five targets:
 - **Random Forest scales with cores.** It was 7.4x slower on 2 vCPUs than on 16 cores, close to the 8x difference in core count, because its trees are built in parallel. A larger instance should speed it up roughly in proportion (not tested).
 - **The GRU was faster on EC2**, even though both machines trained for exactly the same number of epochs, so it is faster per epoch. A likely cause is thread overhead on the 16-core machine for such a small model, but we did not confirm this.
 - **Which model is "expensive" depends on the hardware.** Locally the GRU is the slowest model. On the 2-vCPU instance, Random Forest is by far the slowest.
-- **Memory is not the constraint.** Every model peaks under about 80 MB. Peak memory is measured as growth in the process's memory, so small differences between machines are not meaningful.
+- **Memory is not the constraint.** Every model peaks under about 80 MB from what our tests showed for every modal. Peak memory is measured as growth in the process's memory, so small differences between machines are not meaningful.
 - **Timing is noisy.** Random Forest on EC2 was steady (56 to 65 s), but GRU time varied from 4 to 12 s across targets because early stopping ran 9 to 19 epochs.
 
 What this means for choosing a model:
